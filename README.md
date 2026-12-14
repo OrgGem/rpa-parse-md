@@ -36,11 +36,21 @@ docker compose up -d --build
 
 Server listens on `http://127.0.0.1:8090` (OpenAPI Swagger UI at `/docs`).
 
+## Environment Variables (Concurrency & Queue)
+
+| Variable | Default | Description |
+| --- | :---: | --- |
+| `HOST` | `0.0.0.0` | Server bind address |
+| `PORT` | `8090` | Server port |
+| `MAX_CONCURRENT_PARSES` | `2` | Maximum number of files parsed in parallel (bounded worker pool). Excess requests enter a FIFO waiting queue. |
+| `MAX_QUEUE_SIZE` | `0` | Maximum queued requests (`0` = unlimited queue; `> 0` returns HTTP `429` when queue is full). |
+| `QUEUE_WAIT_TIMEOUT_SECONDS` | `0` | Max wait time in queue (`0` = wait indefinitely; `> 0` returns HTTP `503` on timeout). |
+
 ## API Endpoints
 
-- `GET /health` — Health check.
-- `POST /v1/parse` — Multipart upload returning JSON `{ filename, file_type, markdown, elapsed_ms, report }`.
-- `POST /v1/parse/raw` — Multipart upload returning plain `text/markdown` with audit headers (`X-Hidden-Removed`, `X-Fallback-Scan-Pages`, `X-Elapsed-Ms`).
+- `GET /health` — Health check + live concurrency/queue metrics (`active`, `queued`, `max_concurrent`).
+- `POST /v1/parse` — Multipart upload returning JSON `{ filename, file_type, markdown, elapsed_ms, queue_wait_ms, report }`.
+- `POST /v1/parse/raw` — Multipart upload returning plain `text/markdown` with audit headers (`X-Hidden-Removed`, `X-Fallback-Scan-Pages`, `X-Elapsed-Ms`, `X-Queue-Wait-Ms`).
 
 ## Test Suite (35 Rich Fixtures: 7 Formats × 5 Injections)
 

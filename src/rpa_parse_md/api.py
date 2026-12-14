@@ -1,22 +1,40 @@
-"""FastAPI HTTP service exposing safe document-to-Markdown parsing."""
+"""FastAPI HTTP service exposing safe document-to-Markdown parsing with ENV concurrency queue."""
 
 import os
-from typing import Optional
+from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse
 
-from .parser import SafeDocumentParser
+from .limiter import ParseConcurrencyLimiter, QueueFullError, QueueTimeoutError
+from .parser import ParseResult, SafeDocumentParser
 from .sanitizers.common import ParseOptions
+
+_parser = SafeDocumentParser()
+_limiter = ParseConcurrencyLimiter.from_env()
+
+
+def configure_limiter(limiter: ParseConcurrencyLimiter) -> None:
+    """Replace the active concurrency limiter (useful for tests or programmatic setup)."""
+    global _limiter
+    old = _limiter
+    _limiter = limiter
+    old.shutdown()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    yield
+    _limiter.shutdown()
+
 
 app = FastAPI(
     title="rpa-parse-md",
     version="0.1.0",
-    description="Pre-Sanitize -> MarkItDown -> Post-Sanitize document parsing service (DOCX, XLSX, PPTX, PDF).",
+    description="Pre-Sanitize -> MarkItDown -> Post-Sanitize document parsing service (DOCX, DOC, XLSX, XLS, PPTX, PPT, PDF).",
+    lifespan=_lifespan,
 )
-
-_parser = SafeDocumentParser()
 
 
 def _build_options(
@@ -35,9 +53,24 @@ def _build_options(
     )
 
 
+async def _parse_with_queue(raw: bytes, filename: str, opts: ParseOptions) -> tuple[ParseResult, float]:
+    try:
+        return await _limiter.run(lambda: _parser.parse_bytes(raw, filename, options=opts))
+    except QueueFullError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except QueueTimeoutError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Failed to parse {filename}: {exc}") from exc
+
+
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "service": "rpa-parse-md"}
+    return {
+        "status": "ok",
+        "service": "rpa-parse-md",
+        "concurrency": _limiter.stats().to_dict(),
+    }
 
 
 @app.post("/v1/parse")
@@ -64,12 +97,10 @@ async def parse_document(
         pdf_strict_fallback=pdf_strict_fallback,
         strip_unicode=strip_unicode,
     )
-    try:
-        res = _parser.parse_bytes(raw, file.filename, options=opts)
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"Failed to parse {file.filename}: {exc}") from exc
-
-    return res.to_dict(include_page_details=include_page_details)
+    res, queue_wait_ms = await _parse_with_queue(raw, file.filename, opts)
+    payload = res.to_dict(include_page_details=include_page_details)
+    payload["queue_wait_ms"] = queue_wait_ms
+    return payload
 
 
 @app.post("/v1/parse/raw", response_class=PlainTextResponse)
@@ -95,14 +126,12 @@ async def parse_document_raw(
         pdf_strict_fallback=pdf_strict_fallback,
         strip_unicode=strip_unicode,
     )
-    try:
-        res = _parser.parse_bytes(raw, file.filename, options=opts)
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"Failed to parse {file.filename}: {exc}") from exc
+    res, queue_wait_ms = await _parse_with_queue(raw, file.filename, opts)
 
     headers = {
         "X-File-Type": res.file_type,
         "X-Elapsed-Ms": str(res.elapsed_ms),
+        "X-Queue-Wait-Ms": str(queue_wait_ms),
         "X-Hidden-Removed": str(res.report.total_hidden_removed),
         "X-Fallback-Scan-Pages": ",".join(str(p) for p in res.report.fallback_scan_pages),
     }

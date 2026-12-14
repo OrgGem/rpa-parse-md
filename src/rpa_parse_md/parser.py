@@ -2,6 +2,7 @@
 
 import io
 import os
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,7 +65,14 @@ class SafeDocumentParser:
     """Converts documents to clean Markdown while stripping invisible/hidden text."""
 
     def __init__(self) -> None:
-        self._md = MarkItDown(enable_plugins=False)
+        self._local = threading.local()
+
+    def _get_markitdown(self) -> MarkItDown:
+        md = getattr(self._local, "md", None)
+        if md is None:
+            md = MarkItDown(enable_plugins=False)
+            self._local.md = md
+        return md
 
     def _convert_with_markitdown(self, clean_bytes: bytes, ext: str, filename: str) -> str:
         stream_info = StreamInfo(
@@ -72,7 +80,7 @@ class SafeDocumentParser:
             mimetype=_EXT_TO_MIME.get(ext),
             filename=filename,
         )
-        result = self._md.convert_stream(io.BytesIO(clean_bytes), stream_info=stream_info)
+        result = self._get_markitdown().convert_stream(io.BytesIO(clean_bytes), stream_info=stream_info)
         return result.text_content or ""
 
     def parse_bytes(
