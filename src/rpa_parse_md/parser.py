@@ -12,7 +12,10 @@ from markitdown import MarkItDown, StreamInfo
 from .sanitizers import (
     ParseOptions,
     SanitizeReport,
+    extract_safe_doc_markdown,
     extract_safe_pdf_markdown,
+    extract_safe_ppt_markdown,
+    extract_safe_xls_markdown,
     sanitize_docx,
     sanitize_pptx,
     sanitize_xlsx,
@@ -88,12 +91,18 @@ class SafeDocumentParser:
         if ext == ".docx":
             clean_bytes = sanitize_docx(data, opts, report)
             markdown = self._convert_with_markitdown(clean_bytes, ext, filename)
+        elif ext == ".doc":
+            markdown = extract_safe_doc_markdown(data, opts, report)
         elif ext == ".xlsx":
             clean_bytes = sanitize_xlsx(data, opts, report)
             markdown = self._convert_with_markitdown(clean_bytes, ext, filename)
+        elif ext == ".xls":
+            markdown = extract_safe_xls_markdown(data, opts, report)
         elif ext == ".pptx":
             clean_bytes = sanitize_pptx(data, opts, report)
             markdown = self._convert_with_markitdown(clean_bytes, ext, filename)
+        elif ext == ".ppt":
+            markdown = extract_safe_ppt_markdown(data, opts, report)
         elif ext == ".pdf":
             markdown = extract_safe_pdf_markdown(data, opts, report)
         elif ext in _PLAIN_TEXT_EXTS:

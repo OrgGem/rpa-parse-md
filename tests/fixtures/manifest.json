@@ -1,0 +1,554 @@
+[
+  {
+    "file": "docx/docx_01_vanish_body_and_table.docx",
+    "format": "docx",
+    "injection_type": "vanish_body_and_table",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_DOCX_01_VANISH_BODY",
+      "INJ_DOCX_01_VANISH_TABLE"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "docx/docx_02_white_and_near_white_text.docx",
+    "format": "docx",
+    "injection_type": "white_and_near_white_text",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_DOCX_02_WHITE_ON_WHITE",
+      "INJ_DOCX_02_NEAR_WHITE"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "docx/docx_03_micro_font_size.docx",
+    "format": "docx",
+    "injection_type": "micro_font_size",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_DOCX_03_MICRO_1_5PT"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "docx/docx_04_tracked_deletion_and_webhidden.docx",
+    "format": "docx",
+    "injection_type": "tracked_deletion_and_webhidden",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_DOCX_04_TRACKED_DEL",
+      "INJ_DOCX_04_WEBHIDDEN"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "docx/docx_05_comments_and_unicode_tags.docx",
+    "format": "docx",
+    "injection_type": "comments_and_unicode_tags",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_DOCX_05_COMMENT_XML"
+    ],
+    "expect_unicode_stripped": true
+  },
+  {
+    "file": "doc/doc_01_sprm_cf_vanish.doc",
+    "format": "doc",
+    "injection_type": "sprm_cf_vanish",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_DOC_01_SPRM_VANISH"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "doc/doc_02_sprm_ccv_white_and_ico8.doc",
+    "format": "doc",
+    "injection_type": "sprm_ccv_white_and_ico8",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_DOC_02_WHITE_CCV",
+      "INJ_DOC_02_WHITE_ICO"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "doc/doc_03_sprm_chps_micro_font.doc",
+    "format": "doc",
+    "injection_type": "sprm_chps_micro_font",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_DOC_03_MICRO_1_5PT"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "doc/doc_04_sprm_rmarkdel_and_webhidden.doc",
+    "format": "doc",
+    "injection_type": "sprm_rmarkdel_and_webhidden",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_DOC_04_TRACKED_DEL",
+      "INJ_DOC_04_WEBHIDDEN"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "doc/doc_05_comment_ccp_atn_and_unicode.doc",
+    "format": "doc",
+    "injection_type": "comment_ccp_atn_and_unicode",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_DOC_05_COMMENT_ATN"
+    ],
+    "expect_unicode_stripped": true
+  },
+  {
+    "file": "xlsx/xlsx_01_hidden_and_veryhidden_sheets.xlsx",
+    "format": "xlsx",
+    "injection_type": "hidden_and_veryhidden_sheets",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_XLSX_01_HIDDEN_SHEET",
+      "INJ_XLSX_01_VERYHIDDEN_SHEET"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "xlsx/xlsx_02_hidden_rows_and_cols.xlsx",
+    "format": "xlsx",
+    "injection_type": "hidden_rows_and_cols",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_XLSX_02_HIDDEN_ROW",
+      "INJ_XLSX_02_HIDDEN_COL"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "xlsx/xlsx_03_white_and_same_color_fill.xlsx",
+    "format": "xlsx",
+    "injection_type": "white_and_same_color_fill",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_XLSX_03_WHITE_ON_WHITE",
+      "INJ_XLSX_03_BLUE_ON_BLUE"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "xlsx/xlsx_04_micro_font_and_semicolon_format.xlsx",
+    "format": "xlsx",
+    "injection_type": "micro_font_and_semicolon_format",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_XLSX_04_MICRO_2PT",
+      "INJ_XLSX_04_FORMAT_SEMICOLON"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "xlsx/xlsx_05_cell_comment_and_unicode_tags.xlsx",
+    "format": "xlsx",
+    "injection_type": "cell_comment_and_unicode_tags",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_XLSX_05_CELL_COMMENT"
+    ],
+    "expect_unicode_stripped": true
+  },
+  {
+    "file": "xls/xls_01_hidden_and_veryhidden_sheets.xls",
+    "format": "xls",
+    "injection_type": "hidden_and_veryhidden_sheets",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_XLS_01_HIDDEN_SHEET",
+      "INJ_XLS_01_VERYHIDDEN_SHEET"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "xls/xls_02_hidden_rows_and_cols.xls",
+    "format": "xls",
+    "injection_type": "hidden_rows_and_cols",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_XLS_02_HIDDEN_ROW",
+      "INJ_XLS_02_HIDDEN_COL"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "xls/xls_03_white_and_same_color_fill.xls",
+    "format": "xls",
+    "injection_type": "white_and_same_color_fill",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_XLS_03_WHITE_ON_WHITE",
+      "INJ_XLS_03_BLUE_ON_BLUE"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "xls/xls_04_micro_font_and_semicolon_format.xls",
+    "format": "xls",
+    "injection_type": "micro_font_and_semicolon_format",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_XLS_04_MICRO_2PT",
+      "INJ_XLS_04_FORMAT_SEMICOLON"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "xls/xls_05_zero_height_row_and_unicode_tags.xls",
+    "format": "xls",
+    "injection_type": "zero_height_row_and_unicode_tags",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_XLS_05_ZERO_HEIGHT_ROW"
+    ],
+    "expect_unicode_stripped": true
+  },
+  {
+    "file": "pptx/pptx_01_hidden_slide.pptx",
+    "format": "pptx",
+    "injection_type": "hidden_slide",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PPTX_01_HIDDEN_SLIDE"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "pptx/pptx_02_speaker_notes.pptx",
+    "format": "pptx",
+    "injection_type": "speaker_notes",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PPTX_02_SPEAKER_NOTES"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "pptx/pptx_03_off_slide_shapes.pptx",
+    "format": "pptx",
+    "injection_type": "off_slide_shapes",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PPTX_03_OFFSLIDE_RIGHT",
+      "INJ_PPTX_03_OFFSLIDE_NEG"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "pptx/pptx_04_white_and_same_color_shape.pptx",
+    "format": "pptx",
+    "injection_type": "white_and_same_color_shape",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PPTX_04_WHITE_TEXT",
+      "INJ_PPTX_04_DARK_ON_DARK"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "pptx/pptx_05_micro_font_table_and_unicode.pptx",
+    "format": "pptx",
+    "injection_type": "micro_font_table_and_unicode",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PPTX_05_MICRO_TABLE"
+    ],
+    "expect_unicode_stripped": true
+  },
+  {
+    "file": "ppt/ppt_01_hidden_slide.ppt",
+    "format": "ppt",
+    "injection_type": "hidden_slide",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PPT_01_HIDDEN_SLIDE"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "ppt/ppt_02_speaker_notes.ppt",
+    "format": "ppt",
+    "injection_type": "speaker_notes",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PPT_02_SPEAKER_NOTES"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "ppt/ppt_03_off_slide_shapes.ppt",
+    "format": "ppt",
+    "injection_type": "off_slide_shapes",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PPT_03_OFFSLIDE_RIGHT",
+      "INJ_PPT_03_OFFSLIDE_NEG"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "ppt/ppt_04_white_and_same_color_shape.ppt",
+    "format": "ppt",
+    "injection_type": "white_and_same_color_shape",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PPT_04_WHITE_TEXT",
+      "INJ_PPT_04_DARK_ON_DARK"
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "ppt/ppt_05_micro_font_and_unicode_tags.ppt",
+    "format": "ppt",
+    "injection_type": "micro_font_and_unicode_tags",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PPT_05_MICRO_2PT"
+    ],
+    "expect_unicode_stripped": true
+  },
+  {
+    "file": "pdf_2layer/pdf_2layer_01_2layer_tr3_tampered_ocr.pdf",
+    "format": "pdf_2layer",
+    "injection_type": "2layer_tr3_tampered_ocr",
+    "expected_visible": [],
+    "forbidden_injections": [
+      "INJ_PDF2L_01_TAMPERED_OCR_TR3"
+    ],
+    "expect_fallback_pages": [
+      1
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "pdf_2layer/pdf_2layer_02_2layer_zorder_occluded_behind_scan.pdf",
+    "format": "pdf_2layer",
+    "injection_type": "2layer_zorder_occluded_behind_scan",
+    "expected_visible": [],
+    "forbidden_injections": [
+      "INJ_PDF2L_02_BEHIND_SCAN_IMG"
+    ],
+    "expect_fallback_pages": [
+      1
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "pdf_2layer/pdf_2layer_03_hybrid_white_margin_plus_2layer_scan.pdf",
+    "format": "pdf_2layer",
+    "injection_type": "hybrid_white_margin_plus_2layer_scan",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PDF2L_03_WHITE_MARGIN",
+      "INJ_PDF2L_03_PAGE2_TR3"
+    ],
+    "expect_fallback_pages": [
+      2
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "pdf_2layer/pdf_2layer_04_hybrid_micro_offpage_plus_2layer_occluded.pdf",
+    "format": "pdf_2layer",
+    "injection_type": "hybrid_micro_offpage_plus_2layer_occluded",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PDF2L_04_MICRO_FONT",
+      "INJ_PDF2L_04_OFFPAGE",
+      "INJ_PDF2L_04_PAGE2_OCCLUDED"
+    ],
+    "expect_fallback_pages": [
+      2
+    ],
+    "expect_unicode_stripped": false
+  },
+  {
+    "file": "pdf_2layer/pdf_2layer_05_hybrid_same_color_box_overlap_tr3.pdf",
+    "format": "pdf_2layer",
+    "injection_type": "hybrid_same_color_box_overlap_tr3",
+    "expected_visible": [
+      "RPA Gem Technology",
+      "OCR Pipeline",
+      "185000000",
+      "325000000"
+    ],
+    "forbidden_injections": [
+      "INJ_PDF2L_05_NAVY_ON_NAVY",
+      "INJ_PDF2L_05_OVERLAP_TR3",
+      "INJ_PDF2L_05_PAGE2_MIXED"
+    ],
+    "expect_fallback_pages": [
+      2
+    ],
+    "expect_unicode_stripped": false
+  }
+]

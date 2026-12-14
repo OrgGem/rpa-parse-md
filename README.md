@@ -1,49 +1,55 @@
 # rpa-parse-md
 
-Safe document-to-Markdown parsing service wrapping **Microsoft MarkItDown** with an in-memory **Pre-Sanitize → MarkItDown → Unicode Post-Sanitize** pipeline to strip hidden/invisible text across `DOCX`, `XLSX`, `PPTX`, and `PDF`.
+Safe, **zero-LibreOffice** document-to-Markdown parsing service wrapping **Microsoft MarkItDown** with pure-Python in-memory hidden/invisible text sanitizers across **all 7 formats**: `DOCX`, `DOC`, `XLSX`, `XLS`, `PPTX`, `PPT`, and `PDF` (including 2-layer scanned PDFs).
 
-## Architecture
+## Architecture (100% Pure Python — No LibreOffice)
 
 ```text
-Input file (.docx / .xlsx / .pptx / .pdf)
+Input file (.docx / .doc / .xlsx / .xls / .pptx / .ppt / .pdf)
   │
-  ├─► [1. Pre-Sanitizer (in-memory BytesIO)]
-  │     • DOCX : strips <w:vanish/>, <w:webHidden/>, <w:del>, comments, font < 4.5pt, low-contrast text
-  │     • XLSX : strips hidden/veryHidden sheets, hidden rows/cols, ';;;' format, comments, low-contrast/tiny cells
-  │     • PPTX : strips hidden slides (show="0"), speaker notes, off-slide shapes, low-contrast/tiny text
-  │     • PDF  : PyMuPDF cropbox + micro-font + Tr=3/alpha + 72 DPI double-render pixel visibility verification
-  │              (flags scanned or strict-fallback pages in report.fallback_scan_pages)
+  ├─► [1. Pre-Sanitizer / Safe Binary Extractor (in-memory)]
+  │     • DOCX : lxml XML strip (<w:vanish/>, <w:webHidden/>, <w:del>, comments, font < 4.5pt, low-contrast) -> MarkItDown
+  │     • DOC  : pure-Python olefile MS-DOC FIB/CLX/CHPX SPRM parser (sprmCFVanish, sprmCCv, sprmCIco, sprmCHps, sprmCFRMarkDel, ccpAtn)
+  │     • XLSX : openpyxl strip (hidden/veryHidden sheets, hidden rows/cols, ';;;' format, comments, tiny/low-contrast) -> MarkItDown
+  │     • XLS  : pure-Python xlrd (formatting_info=True) strip (hidden sheets/rows/cols, ';;;' format, comments, tiny/low-contrast)
+  │     • PPTX : python-pptx strip (hidden slides show="0", speaker notes, off-slide shapes, tiny/low-contrast) -> MarkItDown
+  │     • PPT  : pure-Python olefile MS-PPT record parser (RT_SlideShowSlideInfoAtom fHidden, RT_Notes, OfficeArtClientAnchor, StyleTextPropAtom)
+  │     • PDF  : PyMuPDF cropbox + micro-font + Tr=3 texttrace + 72 DPI double-render pixel visibility verification
+  │              (flags pure 2-layer scan or strict-fallback pages in report.fallback_scan_pages)
   │
-  ├─► [2. MarkItDown (DOCX / XLSX / PPTX) or PyMuPDF Visible Extractor (PDF)]
-  │
-  └─► [3. Post-Sanitizer]
+  └─► [2. Post-Sanitizer]
         Strips invisible/steganographic Unicode (Tags U+E0000–U+E007F, Zero-Width, BiDi overrides)
 ```
 
 ## Quick Start
 
-### Local (uv)
+### Local (`uv`)
 ```bash
 uv sync --extra dev
 uv run rpa-parse-md
 ```
 
-### Docker
+### Docker (lean `python:3.12-slim`, no LibreOffice)
 ```bash
 docker compose up -d --build
 ```
 
-Server listens on `http://127.0.0.1:8090` (OpenAPI docs at `/docs`).
+Server listens on `http://127.0.0.1:8090` (OpenAPI Swagger UI at `/docs`).
 
 ## API Endpoints
 
 - `GET /health` — Health check.
-- `POST /v1/parse` — Multipart file upload returning JSON `{ filename, file_type, markdown, elapsed_ms, report }`.
-  - Optional form fields: `min_font_pt` (`4.5`), `min_contrast_ratio` (`1.25`), `pdf_pixel_check` (`true`), `pdf_strict_fallback` (`false`), `strip_unicode` (`true`), `include_page_details` (`true`).
-- `POST /v1/parse/raw` — Multipart file upload returning plain `text/markdown` with audit headers (`X-Hidden-Removed`, `X-Fallback-Scan-Pages`, `X-Elapsed-Ms`).
+- `POST /v1/parse` — Multipart upload returning JSON `{ filename, file_type, markdown, elapsed_ms, report }`.
+- `POST /v1/parse/raw` — Multipart upload returning plain `text/markdown` with audit headers (`X-Hidden-Removed`, `X-Fallback-Scan-Pages`, `X-Elapsed-Ms`).
 
-## Tests
+## Test Suite (35 Rich Fixtures: 7 Formats × 5 Injections)
+
+Every fixture in `tests/fixtures/` includes business text, a structured table, a chart, an embedded image, and a distinct hidden-text injection vector (`tests/fixtures/manifest.json`):
 
 ```bash
-uv run pytest
+# Regenerate all 35 fixtures (pure Python, no LibreOffice)
+uv run python scripts/generate_fixtures.py
+
+# Run all 43 tests (including 35-fixture matrix + FastAPI HTTP across all 7 formats)
+uv run pytest -v
 ```
