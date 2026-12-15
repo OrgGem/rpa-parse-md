@@ -1,4 +1,4 @@
-"""Tests for POST /v1/parse/bundle supporting response_type=file (multipart/mixed) and response_type=json (S3 upload)."""
+"""Tests for POST /convert?type=bundle supporting response_type=file (multipart/mixed) and response_type=json (S3 upload)."""
 
 import hashlib
 import json
@@ -50,7 +50,7 @@ def _parse_multipart_mixed(content_type: str, body: bytes) -> dict[str, tuple[st
 def test_bundle_response_type_file_returns_multipart_mixed_for_docx():
     p = FIXTURES_DIR / "docx" / "docx_01_vanish_body_and_table.docx"
     r = CLIENT.post(
-        "/v1/parse/bundle?response_type=file",
+        "/convert?type=bundle&response_type=file",
         files={"file": (p.name, p.read_bytes(), "application/octet-stream")},
     )
     assert r.status_code == 200
@@ -83,7 +83,7 @@ def test_bundle_response_type_file_returns_multipart_mixed_for_docx():
 def test_bundle_response_type_file_includes_rendered_scan_pages_for_2layer_pdf():
     p = FIXTURES_DIR / "pdf_2layer" / "pdf_2layer_01_2layer_tr3_tampered_ocr.pdf"
     r = CLIENT.post(
-        "/v1/parse/bundle?response_type=file",
+        "/convert?type=bundle&response_type=file",
         files={"file": (p.name, p.read_bytes(), "application/pdf")},
     )
     assert r.status_code == 200
@@ -120,7 +120,7 @@ def test_bundle_response_type_json_uploads_to_s3_and_returns_only_metadata():
 
         p = FIXTURES_DIR / "pdf_2layer" / "pdf_2layer_03_hybrid_white_margin_plus_2layer_scan.pdf"
         r = CLIENT.post(
-            "/v1/parse/bundle?response_type=json",
+            "/convert?type=bundle&response_type=json",
             files={"file": (p.name, p.read_bytes(), "application/pdf")},
             data={"s3_prefix": "tenant-a/jobs"},
         )
@@ -163,7 +163,7 @@ def test_bundle_response_type_json_without_s3_config_returns_503(monkeypatch):
     api.configure_s3_uploader(None)
     p = FIXTURES_DIR / "docx" / "docx_01_vanish_body_and_table.docx"
     r = CLIENT.post(
-        "/v1/parse/bundle?response_type=json",
+        "/convert?type=bundle&response_type=json",
         files={"file": (p.name, p.read_bytes(), "application/octet-stream")},
     )
     assert r.status_code == 503
@@ -173,7 +173,7 @@ def test_bundle_response_type_json_without_s3_config_returns_503(monkeypatch):
 def test_bundle_invalid_response_type_returns_422():
     p = FIXTURES_DIR / "docx" / "docx_01_vanish_body_and_table.docx"
     r = CLIENT.post(
-        "/v1/parse/bundle?response_type=xml",
+        "/convert?type=bundle&response_type=xml",
         files={"file": (p.name, p.read_bytes(), "application/octet-stream")},
     )
     assert r.status_code == 422

@@ -87,7 +87,7 @@ def test_fixture_strips_injection_and_preserves_visible_content(case: dict):
 
 
 def test_fastapi_http_across_all_7_formats():
-    """Verify HTTP POST /v1/parse handles all 7 formats cleanly without LibreOffice."""
+    """Verify HTTP POST /convert?type=parse handles all 7 formats cleanly without LibreOffice."""
     seen: set[str] = set()
     for case in _CASES:
         fmt = case["format"]
@@ -96,7 +96,7 @@ def test_fastapi_http_across_all_7_formats():
         seen.add(fmt)
 
         p = FIXTURES_DIR / case["file"]
-        r = _CLIENT.post("/v1/parse", files={"file": (p.name, p.read_bytes(), "application/octet-stream")})
+        r = _CLIENT.post("/convert?type=parse", files={"file": (p.name, p.read_bytes(), "application/octet-stream")})
         assert r.status_code == 200, f"HTTP {r.status_code} for {case['file']}: {r.text}"
         body = r.json()
         for expected in case.get("expected_visible", []):

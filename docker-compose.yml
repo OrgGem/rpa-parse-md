@@ -10,7 +10,11 @@ services:
       - MAX_CONCURRENT_PARSES=2
       - MAX_QUEUE_SIZE=0
       - QUEUE_WAIT_TIMEOUT_SECONDS=0
-      # Optional: S3 / MinIO config for POST /v1/parse/bundle?response_type=json
+      # Polling download storage & scheduled cleanup (blank = default 1h / 3600s)
+      - JOB_TTL_SECONDS=${JOB_TTL_SECONDS:-}
+      - JOB_CLEANUP_INTERVAL_SECONDS=${JOB_CLEANUP_INTERVAL_SECONDS:-}
+      - JOB_STORAGE_DIR=${JOB_STORAGE_DIR:-}
+      # Optional: S3 / MinIO config for POST /convert with response_type=json (bundle/split or parse+upload_s3=true)
       - S3_BUCKET=${S3_BUCKET:-}
       - S3_ENDPOINT_URL=${S3_ENDPOINT_URL:-}
       - S3_REGION=${S3_REGION:-us-east-1}

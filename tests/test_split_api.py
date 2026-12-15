@@ -1,4 +1,4 @@
-"""Tests for POST /v1/split (split all, page ranges, chunking, PDF/PNG/MD/PPTX/XLSX, multipart/mixed & S3 JSON)."""
+"""Tests for POST /convert?type=split (split all, page ranges, chunking, PDF/PNG/MD/PPTX/XLSX, multipart/mixed & S3 JSON)."""
 
 import hashlib
 import io
@@ -93,7 +93,7 @@ def test_parse_page_spec_variants():
 def test_split_pdf_all_default_multipart():
     pdf_bytes = _make_5page_pdf()
     r = CLIENT.post(
-        "/v1/split?response_type=file",
+        "/convert?type=split&response_type=file",
         files={"file": ("report.pdf", pdf_bytes, "application/pdf")},
     )
     assert r.status_code == 200
@@ -119,7 +119,7 @@ def test_split_pdf_selected_pages_and_chunking():
 
     # Specific pages "1,3-4"
     r1 = CLIENT.post(
-        "/v1/split?response_type=file",
+        "/convert?type=split&response_type=file",
         files={"file": ("report.pdf", pdf_bytes, "application/pdf")},
         data={"pages": "1,3-4"},
     )
@@ -133,7 +133,7 @@ def test_split_pdf_selected_pages_and_chunking():
 
     # Chunking: 5 pages with pages_per_chunk=2 -> 3 files (2 + 2 + 1)
     r2 = CLIENT.post(
-        "/v1/split?response_type=file",
+        "/convert?type=split&response_type=file",
         files={"file": ("report.pdf", pdf_bytes, "application/pdf")},
         data={"pages_per_chunk": "2"},
     )
@@ -152,7 +152,7 @@ def test_split_pdf_selected_pages_and_chunking():
 def test_split_pdf_as_png_and_safe_md():
     pdf_bytes = _make_5page_pdf()
     r_png = CLIENT.post(
-        "/v1/split?response_type=file",
+        "/convert?type=split&response_type=file",
         files={"file": ("report.pdf", pdf_bytes, "application/pdf")},
         data={"pages": "2,5", "output_format": "png", "dpi": "96"},
     )
@@ -165,7 +165,7 @@ def test_split_pdf_as_png_and_safe_md():
     # Safe per-page MD on malicious hybrid 2-layer PDF
     mal_pdf = FIXTURES_DIR / "pdf_2layer" / "pdf_2layer_03_hybrid_white_margin_plus_2layer_scan.pdf"
     r_md = CLIENT.post(
-        "/v1/split?response_type=file",
+        "/convert?type=split&response_type=file",
         files={"file": (mal_pdf.name, mal_pdf.read_bytes(), "application/pdf")},
         data={"output_format": "md"},
     )
@@ -182,7 +182,7 @@ def test_split_pptx_and_xlsx_strip_hidden_and_split_cleanly():
     # PPTX fixture has 2 visible slides + 1 hidden slide (show="0") -> split produces 2 clean 1-slide PPTXs
     pptx_path = FIXTURES_DIR / "pptx" / "pptx_01_hidden_slide.pptx"
     r_ppt = CLIENT.post(
-        "/v1/split?response_type=file",
+        "/convert?type=split&response_type=file",
         files={"file": (pptx_path.name, pptx_path.read_bytes(), "application/octet-stream")},
     )
     assert r_ppt.status_code == 200
@@ -196,7 +196,7 @@ def test_split_pptx_and_xlsx_strip_hidden_and_split_cleanly():
     # XLSX multi-sheet with 1 hidden sheet -> split produces 2 clean 1-sheet XLSXs
     xlsx_bytes = _make_multisheet_xlsx()
     r_xls = CLIENT.post(
-        "/v1/split?response_type=file",
+        "/convert?type=split&response_type=file",
         files={"file": ("book.xlsx", xlsx_bytes, "application/octet-stream")},
     )
     assert r_xls.status_code == 200
@@ -214,7 +214,7 @@ def test_split_response_type_json_uploads_to_s3():
     api.configure_s3_uploader(S3ArtifactUploader(S3Config(bucket="split-bucket", prefix="splits"), client=fake_s3))
     try:
         r = CLIENT.post(
-            "/v1/split?response_type=json",
+            "/convert?type=split&response_type=json",
             files={"file": ("five.pdf", _make_5page_pdf(), "application/pdf")},
             data={"pages": "1-3", "output_format": "pdf"},
         )
@@ -234,7 +234,7 @@ def test_split_response_type_json_uploads_to_s3():
 
 def test_split_invalid_page_spec_returns_400():
     r = CLIENT.post(
-        "/v1/split?response_type=file",
+        "/convert?type=split&response_type=file",
         files={"file": ("five.pdf", _make_5page_pdf(), "application/pdf")},
         data={"pages": "99"},
     )

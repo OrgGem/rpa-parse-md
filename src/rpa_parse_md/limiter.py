@@ -58,7 +58,7 @@ class ParseConcurrencyLimiter:
 
         self._active = 0
         self._queued = 0
-        self._executor = ThreadPoolExecutor(max_workers=max_concurrent, thread_name_prefix="parse-worker")
+        self._executor: ThreadPoolExecutor | None = None
         self._sem: asyncio.Semaphore | None = None
         self._sem_loop: asyncio.AbstractEventLoop | None = None
 
@@ -73,11 +73,21 @@ class ParseConcurrencyLimiter:
             queue_wait_timeout=max(0.0, queue_wait_timeout),
         )
 
+    def _get_executor(self) -> ThreadPoolExecutor:
+        if self._executor is None:
+            self._executor = ThreadPoolExecutor(max_workers=self.max_concurrent, thread_name_prefix="parse-worker")
+        return self._executor
+
     def _get_semaphore(self, loop: asyncio.AbstractEventLoop) -> asyncio.Semaphore:
         if self._sem is None or self._sem_loop is not loop:
             self._sem = asyncio.Semaphore(self.max_concurrent)
             self._sem_loop = loop
         return self._sem
+
+    def is_queue_full(self) -> bool:
+        if self.max_queue_size <= 0:
+            return False
+        return self._active >= self.max_concurrent and self._queued >= self.max_queue_size
 
     def stats(self) -> LimiterStats:
         return LimiterStats(
@@ -116,7 +126,7 @@ class ParseConcurrencyLimiter:
         queue_wait_ms = round((time.perf_counter() - t_enqueue) * 1000.0, 2)
         self._active += 1
         try:
-            result = await loop.run_in_executor(self._executor, fn)
+            result = await loop.run_in_executor(self._get_executor(), fn)
             return result, queue_wait_ms
         finally:
             self._active -= 1
@@ -124,4 +134,7 @@ class ParseConcurrencyLimiter:
                 sem.release()
 
     def shutdown(self) -> None:
-        self._executor.shutdown(wait=False)
+        executor = self._executor
+        self._executor = None
+        if executor is not None:
+            executor.shutdown(wait=False)

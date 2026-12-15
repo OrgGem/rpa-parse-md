@@ -135,7 +135,7 @@ def test_fastapi_concurrent_burst_via_asgi():
 
             async def send(p: Path):
                 return await client.post(
-                    "/v1/parse",
+                    "/convert?type=parse",
                     files={"file": (p.name, p.read_bytes(), "application/octet-stream")},
                 )
 

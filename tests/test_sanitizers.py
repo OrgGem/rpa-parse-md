@@ -322,7 +322,7 @@ def test_fastapi_endpoints():
 
     docx_bytes = _build_malicious_docx()
     r = client.post(
-        "/v1/parse",
+        "/convert?type=parse&response_type=json",
         files={"file": ("test.docx", docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
     )
     assert r.status_code == 200
@@ -332,7 +332,7 @@ def test_fastapi_endpoints():
     assert body["report"]["has_hidden_content"] is True
 
     r_raw = client.post(
-        "/v1/parse/raw",
+        "/convert?type=parse&response_type=file",
         files={"file": ("test.docx", docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
     )
     assert r_raw.status_code == 200

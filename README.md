@@ -1,6 +1,6 @@
 # rpa-parse-md
 
-Safe, **zero-LibreOffice** document-to-Markdown parsing service wrapping **Microsoft MarkItDown** with pure-Python in-memory hidden/invisible text sanitizers across **all 7 formats**: `DOCX`, `DOC`, `XLSX`, `XLS`, `PPTX`, `PPT`, and `PDF` (including 2-layer scanned PDFs).
+Safe, **zero-LibreOffice** document conversion service wrapping **Microsoft MarkItDown** with pure-Python in-memory hidden/invisible text sanitizers across **all 7 formats**: `DOCX`, `DOC`, `XLSX`, `XLS`, `PPTX`, `PPT`, and `PDF` (including 2-layer scanned PDFs).
 
 ## Architecture (100% Pure Python — No LibreOffice)
 
@@ -36,16 +36,19 @@ docker compose up -d --build
 
 Server listens on `http://127.0.0.1:8090` (OpenAPI Swagger UI at `/docs`).
 
-## Environment Variables (Concurrency & Queue)
+## Environment Variables
 
 | Variable | Default | Description |
 | --- | :---: | --- |
 | `HOST` | `0.0.0.0` | Server bind address |
 | `PORT` | `8090` | Server port |
-| `MAX_CONCURRENT_PARSES` | `2` | Maximum number of files parsed in parallel (bounded worker pool). Excess requests enter a FIFO waiting queue. |
-| `MAX_QUEUE_SIZE` | `0` | Maximum queued requests (`0` = unlimited queue; `> 0` returns HTTP `429` when queue is full). |
-| `QUEUE_WAIT_TIMEOUT_SECONDS` | `0` | Max wait time in queue (`0` = wait indefinitely; `> 0` returns HTTP `503` on timeout). |
-| `S3_BUCKET` | *(empty)* | Required for `POST /v1/parse/bundle?response_type=json` (target S3/MinIO/R2 bucket). |
+| `MAX_CONCURRENT_PARSES` | `2` | Maximum parallel CPU conversion jobs (excess requests wait in a FIFO queue). |
+| `MAX_QUEUE_SIZE` | `0` | Maximum queued requests (`0` = unlimited; `> 0` returns HTTP `429` when full). |
+| `QUEUE_WAIT_TIMEOUT_SECONDS` | `0` | Max queue wait time (`0` = wait indefinitely; `> 0` returns HTTP `503` on timeout). |
+| `JOB_TTL_SECONDS` | `3600` (`1h`) | How long completed polling job files stay on disk before scheduled cleanup (accepts seconds or `1h`/`30m`/`90s`; blank defaults to `1h`). Downloads never delete files early. |
+| `JOB_CLEANUP_INTERVAL_SECONDS` | `min(60, TTL)` | Background cleanup scheduler interval (accepts seconds or `1h`/`30m`/`60s`; if set while `JOB_TTL_SECONDS` is blank, sets both retention and sweep schedule). |
+| `JOB_STORAGE_DIR` | `<temp>/rpa-parse-md-jobs` | Directory on disk storing temporary polling download files. |
+| `S3_BUCKET` | *(empty)* | Required for `response_type=json` on `bundle`/`split` (or `parse` with `upload_s3=true`). |
 | `S3_ENDPOINT_URL` | *(empty)* | Optional custom endpoint for MinIO / S3-compatible storage (e.g. `http://minio:9000`). |
 | `S3_REGION` | `us-east-1` | S3 region. |
 | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | *(empty)* | S3 credentials (falls back to `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / IAM role). |
@@ -53,26 +56,51 @@ Server listens on `http://127.0.0.1:8090` (OpenAPI Swagger UI at `/docs`).
 | `S3_PUBLIC_BASE_URL` | *(empty)* | Optional public CDN/gateway base URL; when unset, presigned GET URLs are generated. |
 | `S3_PRESIGN_EXPIRES_SECONDS` | `3600` | Presigned URL expiry in seconds (`0` to omit `url`). |
 
-## API Endpoints
+## Unified API Endpoints
 
-- `GET /health` — Health check + live concurrency/queue metrics (`active`, `queued`, `max_concurrent`) + `s3_configured`.
-- `POST /v1/parse` — Multipart upload returning JSON `{ filename, file_type, markdown, elapsed_ms, queue_wait_ms, report }`.
-- `POST /v1/parse/raw` — Multipart upload returning plain `text/markdown` with audit headers (`X-Hidden-Removed`, `X-Fallback-Scan-Pages`, `X-Elapsed-Ms`, `X-Queue-Wait-Ms`).
-- `POST /v1/parse/bundle?response_type=file|json` — Multi-artifact parse endpoint producing `document.md`, `report.json`, extracted embedded images (`images/*`), and rendered PDF fallback scan pages (`scan_pages/*`):
-  - `response_type=file` (default): returns **RFC 2046 `multipart/mixed`** with each artifact as a separate binary/text part.
-  - `response_type=json`: uploads all output artifacts to S3/MinIO and returns JSON metadata (`job_id`, `report`, `s3`, `files: [{ name, content_type, size_bytes, bucket, key, s3_uri, etag, url }]`).
-- `POST /v1/split?response_type=file|json` — Simple 1-file → N-pages splitter (supports `PDF` → `pdf`/`png`/`md`, `PPTX` → `pptx`/`md`, `XLSX` → `xlsx`/`md`, and `DOCX`/`DOC`/`PPT`/`XLS` → `md`):
-  - Form fields: `pages` (default empty / `"all"` = split all pages; supports `"1,3,5"`, `"2-4"`, `"-3"`, `"4-"`), `pages_per_chunk` (`1`), `output_format` (`auto` | `pdf` | `png` | `md` | `pptx` | `xlsx`), `dpi` (`150`), `sanitize` (`true`), `s3_prefix`.
-  - Returns `multipart/mixed` when `response_type=file` or uploads all split pages to S3 and returns metadata JSON when `response_type=json`.
+### 1. `GET /health`
+Returns service health, live concurrency/queue metrics (`active`, `queued`, `max_concurrent`), `s3_configured`, and polling job store stats.
 
-## Test Suite (35 Rich Fixtures: 7 Formats × 5 Injections)
+### 2. `POST /convert`
+Single unified endpoint for all conversion types using query parameters `type`, `response_type`, `mode` and flat `multipart/form-data` fields:
 
-Every fixture in `tests/fixtures/` includes business text, a structured table, a chart, an embedded image, and a distinct hidden-text injection vector (`tests/fixtures/manifest.json`):
+| `type` | `response_type` | Behavior |
+| --- | --- | --- |
+| `parse` *(default)* | `json` *(default)* | Inline JSON `{ filename, file_type, markdown, elapsed_ms, queue_wait_ms, report }` (set Form `upload_s3=true` to upload `document.md` + `report.json` to S3 instead) |
+| `parse` | `file` | Raw `text/markdown; charset=utf-8` with audit headers (`X-Hidden-Removed`, `X-Fallback-Scan-Pages`, `X-Elapsed-Ms`, `X-Queue-Wait-Ms`) |
+| `bundle` | `file` *(default)* | RFC 2046 `multipart/mixed` with `document.md`, `report.json`, extracted images (`images/*`), and rendered scan fallback pages (`scan_pages/*`) |
+| `bundle` | `json` | Uploads all bundle artifacts to S3 and returns metadata JSON (`job_id`, `report`, `s3`, `files`) |
+| `split` | `file` *(default)* | Splits 1 file into multiple pages/slides/sheets (`PDF` -> `pdf`/`png`/`md`, `PPTX` -> `pptx`/`md`, `XLSX` -> `xlsx`/`md`, `DOCX`/`DOC`/`PPT`/`XLS` -> `md`) and returns `multipart/mixed` (`manifest.json` + `pages/*`) |
+| `split` | `json` | Uploads all split pages + `manifest.json` to S3 and returns metadata JSON (`job_id`, `total_pages`, `selected_pages`, `split_count`, `s3`, `files`) |
+
+**Execution `mode`:**
+- `mode=sync` *(default)*: waits in the concurrency queue and returns the final result directly.
+- `mode=polling`: returns `HTTP 202 Accepted` immediately with `{ job_id, status, download_url }`; fetch the result via `GET /download?job_id=...`.
+
+**Flat Form fields:**
+- Common: `file` *(required)*, `sanitize` (`true`), `dpi` (`150`), `s3_prefix`, `min_font_pt` (`4.5`), `min_contrast_ratio` (`1.25`), `pdf_pixel_check` (`true`), `pdf_strict_fallback` (`false`), `strip_unicode` (`true`).
+- `type=parse`: `include_page_details` (`true`), `upload_s3` (`false`).
+- `type=bundle`: `extract_images` (`true`), `render_scan_pages` (`true`).
+- `type=split`: `pages` (`null` / `"all"` / `"1,3-5"` / `"-3"` / `"4-"`), `pages_per_chunk` (`1`), `output_format` (`auto` | `pdf` | `png` | `md` | `pptx` | `xlsx`).
+
+### 3. `GET /download`
+Polls status and downloads completed results created via `POST /convert?mode=polling`:
+- Query params:
+  - `job_id` *(required)*
+  - `status_only=true` *(optional)*: return JSON status/metadata without transferring binary files
+  - `file=<artifact_name>` *(optional)*: download a single file from a `response_type=file` job (e.g. `pages/page_001.pdf`)
+- Status codes:
+  - `202 Accepted` (`Retry-After: 2`): job is `queued` or `processing`
+  - `200 OK`: returns the full result (files are **retained** across downloads and cleared automatically by the scheduled cleanup after `JOB_TTL_SECONDS`, default `1h`)
+  - `400` / `422` / `502`: job `failed` with JSON error details
+  - `404 Not Found`: unknown or expired `job_id`
+
+## Test Suite
 
 ```bash
 # Regenerate all 35 fixtures (pure Python, no LibreOffice)
 uv run python scripts/generate_fixtures.py
 
-# Run all 43 tests (including 35-fixture matrix + FastAPI HTTP across all 7 formats)
+# Run full pytest suite
 uv run pytest -v
 ```
