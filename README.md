@@ -34,8 +34,9 @@ uv sync --extra dev
 uv run rpa-parse-md
 ```
 
-### Docker (lean `python:3.12-slim`, no LibreOffice)
+### Docker (hardened multi-stage `python:3.14-slim-trixie`, non-root, read-only, no LibreOffice)
 ```bash
+cp .env.example .env
 docker compose up -d --build
 ```
 

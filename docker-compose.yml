@@ -1,25 +1,44 @@
 services:
   rpa-parse-md:
-    build: .
+    image: ${IMAGE_NAME:-rpa-parse-md}:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: rpa-parse-md
+    restart: unless-stopped
     ports:
-      - "8090:8090"
+      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-8090}:8090"
+
+    # Security hardening (CIS Docker Benchmark)
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=${TMPFS_SIZE:-512m},uid=10001,gid=10001,mode=1700
+
+    # Resource caps
+    mem_limit: ${MEM_LIMIT:-2g}
+    cpus: ${CPU_LIMIT:-2.0}
+
     environment:
       - HOST=0.0.0.0
       - PORT=8090
-      - MAX_CONCURRENT_PARSES=2
-      - MAX_QUEUE_SIZE=0
-      - QUEUE_WAIT_TIMEOUT_SECONDS=0
-      # Shared key between caller & rpa-parse-md to decrypt optional encrypted_password Form field
+      - MAX_CONCURRENT_PARSES=${MAX_CONCURRENT_PARSES:-2}
+      - MAX_QUEUE_SIZE=${MAX_QUEUE_SIZE:-0}
+      - QUEUE_WAIT_TIMEOUT_SECONDS=${QUEUE_WAIT_TIMEOUT_SECONDS:-0}
+      # Shared secret key for optional encrypted_password Form field
       - PASSWORD_ENCRYPTION_KEY=${PASSWORD_ENCRYPTION_KEY:-}
-      # Archive extraction safety limits (type=archive for .zip / .7z)
+      # Archive extraction safety limits (type=archive)
       - ARCHIVE_MAX_FILES=${ARCHIVE_MAX_FILES:-500}
       - ARCHIVE_MAX_TOTAL_BYTES=${ARCHIVE_MAX_TOTAL_BYTES:-209715200}
       # Polling download storage & scheduled cleanup (blank = default 1h / 3600s)
       - JOB_TTL_SECONDS=${JOB_TTL_SECONDS:-}
       - JOB_CLEANUP_INTERVAL_SECONDS=${JOB_CLEANUP_INTERVAL_SECONDS:-}
-      - JOB_STORAGE_DIR=${JOB_STORAGE_DIR:-}
-      # Optional: S3 / MinIO config for POST /convert with response_type=json (bundle/split/archive or parse+upload_s3=true)
+      - JOB_STORAGE_DIR=/tmp/rpa-parse-md-jobs
+      # Optional S3 / MinIO config for response_type=json (bundle/split/archive or parse+upload_s3=true)
       - S3_BUCKET=${S3_BUCKET:-}
       - S3_ENDPOINT_URL=${S3_ENDPOINT_URL:-}
       - S3_REGION=${S3_REGION:-us-east-1}
@@ -28,4 +47,16 @@ services:
       - S3_PREFIX=${S3_PREFIX:-rpa-parse-md}
       - S3_PUBLIC_BASE_URL=${S3_PUBLIC_BASE_URL:-}
       - S3_PRESIGN_EXPIRES_SECONDS=${S3_PRESIGN_EXPIRES_SECONDS:-3600}
-    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"

@@ -11,4 +11,5 @@ build/
 .ruff_cache/
 .env
 .env.*
+!.env.example
 *.log
