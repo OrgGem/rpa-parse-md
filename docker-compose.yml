@@ -10,11 +10,16 @@ services:
       - MAX_CONCURRENT_PARSES=2
       - MAX_QUEUE_SIZE=0
       - QUEUE_WAIT_TIMEOUT_SECONDS=0
+      # Shared key between caller & rpa-parse-md to decrypt optional encrypted_password Form field
+      - PASSWORD_ENCRYPTION_KEY=${PASSWORD_ENCRYPTION_KEY:-}
+      # Archive extraction safety limits (type=archive for .zip / .7z)
+      - ARCHIVE_MAX_FILES=${ARCHIVE_MAX_FILES:-500}
+      - ARCHIVE_MAX_TOTAL_BYTES=${ARCHIVE_MAX_TOTAL_BYTES:-209715200}
       # Polling download storage & scheduled cleanup (blank = default 1h / 3600s)
       - JOB_TTL_SECONDS=${JOB_TTL_SECONDS:-}
       - JOB_CLEANUP_INTERVAL_SECONDS=${JOB_CLEANUP_INTERVAL_SECONDS:-}
       - JOB_STORAGE_DIR=${JOB_STORAGE_DIR:-}
-      # Optional: S3 / MinIO config for POST /convert with response_type=json (bundle/split or parse+upload_s3=true)
+      # Optional: S3 / MinIO config for POST /convert with response_type=json (bundle/split/archive or parse+upload_s3=true)
       - S3_BUCKET=${S3_BUCKET:-}
       - S3_ENDPOINT_URL=${S3_ENDPOINT_URL:-}
       - S3_REGION=${S3_REGION:-us-east-1}

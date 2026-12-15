@@ -17,7 +17,7 @@ from typing import Any, Literal, Optional, Sequence
 from .assets import OutputArtifact
 
 JobStatus = Literal["queued", "processing", "completed", "failed"]
-TaskType = Literal["parse", "bundle", "split"]
+TaskType = Literal["parse", "bundle", "split", "archive"]
 ResponseType = Literal["file", "json"]
 
 DEFAULT_JOB_TTL_SECONDS = 3600.0  # 1 hour

@@ -12,7 +12,14 @@ import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
+from .archive_extractor import extract_archive_bytes
 from .assets import OutputArtifact, build_output_artifacts
+from .crypto_utils import (
+    PasswordConfigError,
+    PasswordDecryptError,
+    decrypt_password,
+    get_password_encryption_key,
+)
 from .jobs import JobStore, ResponseType, TaskType
 from .limiter import ParseConcurrencyLimiter, QueueFullError, QueueTimeoutError
 from .multipart_response import build_multipart_mixed_response
@@ -20,6 +27,7 @@ from .parser import ParseResult, SafeDocumentParser
 from .s3_uploader import S3ArtifactUploader, S3Config
 from .sanitizers.common import ParseOptions
 from .splitter import split_document_bytes
+from .unlocker import unlock_document_bytes
 
 _parser = SafeDocumentParser()
 _limiter = ParseConcurrencyLimiter.from_env()
@@ -67,10 +75,10 @@ async def _lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="rpa-parse-md",
-    version="0.3.0",
+    version="0.4.0",
     description=(
-        "Unified document conversion service (DOCX, DOC, XLSX, XLS, PPTX, PPT, PDF) "
-        "via POST /convert (parse, bundle, split; sync or polling) and GET /download."
+        "Unified document conversion & archive extraction service (DOCX, DOC, XLSX, XLS, PPTX, PPT, PDF, ZIP, 7Z) "
+        "via POST /convert (parse, bundle, split, archive; sync or polling; optional encrypted password) and GET /download."
     ),
     lifespan=_lifespan,
 )
@@ -151,18 +159,20 @@ async def _execute_convert(
     output_format: Literal["auto", "pdf", "png", "md", "pptx", "xlsx"],
     s3_prefix: Optional[str],
     uploader: Optional[S3ArtifactUploader],
+    password: Optional[str] = None,
     job_id: Optional[str] = None,
     on_start: Optional[Callable[[], None]] = None,
 ) -> _ConvertOutcome:
     clamped_dpi = max(72, min(dpi, 300))
 
     if task_type == "parse":
-        def _work_parse() -> ParseResult:
+        def _work_parse() -> tuple[ParseResult, bool]:
             if on_start is not None:
                 on_start()
-            return _parser.parse_bytes(raw, filename, options=opts)
+            unlocked, pw_used = unlock_document_bytes(raw, filename, password=password)
+            return _parser.parse_bytes(unlocked, filename, options=opts), pw_used
 
-        res, queue_wait_ms = await _run_queued(_work_parse, filename)
+        (res, pw_used), queue_wait_ms = await _run_queued(_work_parse, filename)
 
         if response_type == "file":
             art = OutputArtifact(
@@ -178,6 +188,7 @@ async def _execute_convert(
                 single_file_mode=True,
                 headers={
                     "X-File-Type": res.file_type,
+                    "X-Password-Used": str(pw_used).lower(),
                     "X-Elapsed-Ms": str(res.elapsed_ms),
                     "X-Queue-Wait-Ms": str(queue_wait_ms),
                     "X-Hidden-Removed": str(res.report.total_hidden_removed),
@@ -200,6 +211,7 @@ async def _execute_convert(
                         {
                             "filename": res.filename,
                             "file_type": res.file_type,
+                            "password_used": pw_used,
                             "elapsed_ms": res.elapsed_ms,
                             "queue_wait_ms": queue_wait_ms,
                             "report": res.report.to_dict(),
@@ -218,6 +230,7 @@ async def _execute_convert(
                     "job_id": upload_payload["job_id"],
                     "filename": res.filename,
                     "file_type": res.file_type,
+                    "password_used": pw_used,
                     "elapsed_ms": res.elapsed_ms,
                     "queue_wait_ms": queue_wait_ms,
                     "report": res.report.to_dict(),
@@ -227,6 +240,7 @@ async def _execute_convert(
             )
 
         payload = res.to_dict(include_page_details=include_page_details)
+        payload["password_used"] = pw_used
         payload["queue_wait_ms"] = queue_wait_ms
         if job_id is not None:
             payload["job_id"] = job_id
@@ -238,10 +252,11 @@ async def _execute_convert(
         )
 
     if task_type == "bundle":
-        def _work_bundle() -> tuple[ParseResult, list[OutputArtifact]]:
+        def _work_bundle() -> tuple[ParseResult, list[OutputArtifact], bool]:
             if on_start is not None:
                 on_start()
-            res, sanitized = _parser.parse_bytes_with_sanitized(raw, filename, options=opts)
+            unlocked, pw_used = unlock_document_bytes(raw, filename, password=password)
+            res, sanitized = _parser.parse_bytes_with_sanitized(unlocked, filename, options=opts)
             arts = build_output_artifacts(
                 raw_bytes=sanitized,
                 filename=filename,
@@ -250,9 +265,9 @@ async def _execute_convert(
                 render_scan_pages=render_scan_pages,
                 scan_dpi=clamped_dpi,
             )
-            return res, arts
+            return res, arts, pw_used
 
-        (res, artifacts), queue_wait_ms = await _run_queued(_work_bundle, filename)
+        (res, artifacts, pw_used), queue_wait_ms = await _run_queued(_work_bundle, filename)
 
         artifacts[1] = OutputArtifact(
             name="report.json",
@@ -261,6 +276,7 @@ async def _execute_convert(
                 {
                     "filename": res.filename,
                     "file_type": res.file_type,
+                    "password_used": pw_used,
                     "elapsed_ms": res.elapsed_ms,
                     "queue_wait_ms": queue_wait_ms,
                     "report": res.report.to_dict(),
@@ -279,6 +295,7 @@ async def _execute_convert(
                 single_file_mode=False,
                 headers={
                     "X-File-Type": res.file_type,
+                    "X-Password-Used": str(pw_used).lower(),
                     "X-Elapsed-Ms": str(res.elapsed_ms),
                     "X-Queue-Wait-Ms": str(queue_wait_ms),
                     "X-Hidden-Removed": str(res.report.total_hidden_removed),
@@ -296,6 +313,7 @@ async def _execute_convert(
                 "job_id": upload_payload["job_id"],
                 "filename": res.filename,
                 "file_type": res.file_type,
+                "password_used": pw_used,
                 "elapsed_ms": res.elapsed_ms,
                 "queue_wait_ms": queue_wait_ms,
                 "report": res.report.to_dict(),
@@ -304,57 +322,106 @@ async def _execute_convert(
             },
         )
 
-    # task_type == "split"
-    def _work_split():
-        if on_start is not None:
-            on_start()
-        return split_document_bytes(
-            data=raw,
-            filename=filename,
-            pages=pages,
-            pages_per_chunk=pages_per_chunk,
-            output_format=output_format,
-            dpi=clamped_dpi,
-            sanitize=sanitize,
-            options=opts,
-            parser=_parser,
+    if task_type == "split":
+        def _work_split():
+            if on_start is not None:
+                on_start()
+            unlocked, pw_used = unlock_document_bytes(raw, filename, password=password)
+            split_res = split_document_bytes(
+                data=unlocked,
+                filename=filename,
+                pages=pages,
+                pages_per_chunk=pages_per_chunk,
+                output_format=output_format,
+                dpi=clamped_dpi,
+                sanitize=sanitize,
+                options=opts,
+                parser=_parser,
+            )
+            return split_res, pw_used
+
+        (split_res, pw_used), queue_wait_ms = await _run_queued(_work_split, filename)
+
+        if response_type == "file":
+            return _ConvertOutcome(
+                response_type="file",
+                elapsed_ms=split_res.elapsed_ms,
+                queue_wait_ms=queue_wait_ms,
+                artifacts=split_res.artifacts,
+                single_file_mode=False,
+                headers={
+                    "X-File-Type": split_res.file_type,
+                    "X-Password-Used": str(pw_used).lower(),
+                    "X-Output-Format": split_res.output_format,
+                    "X-Total-Pages": str(split_res.total_pages),
+                    "X-Split-Count": str(len(split_res.artifacts) - 1),
+                    "X-Elapsed-Ms": str(split_res.elapsed_ms),
+                    "X-Queue-Wait-Ms": str(queue_wait_ms),
+                },
+            )
+
+        assert uploader is not None
+        upload_payload = await _upload_to_s3(uploader, split_res.artifacts, s3_prefix, job_id)
+        return _ConvertOutcome(
+            response_type="json",
+            elapsed_ms=split_res.elapsed_ms,
+            queue_wait_ms=queue_wait_ms,
+            json_payload={
+                "job_id": upload_payload["job_id"],
+                "filename": split_res.filename,
+                "file_type": split_res.file_type,
+                "password_used": pw_used,
+                "output_format": split_res.output_format,
+                "total_pages": split_res.total_pages,
+                "selected_pages": split_res.selected_pages,
+                "pages_per_chunk": split_res.pages_per_chunk,
+                "split_count": len(split_res.artifacts) - 1,
+                "elapsed_ms": split_res.elapsed_ms,
+                "queue_wait_ms": queue_wait_ms,
+                "s3": upload_payload["s3"],
+                "files": upload_payload["files"],
+            },
         )
 
-    split_res, queue_wait_ms = await _run_queued(_work_split, filename)
+    # task_type == "archive"
+    def _work_archive():
+        if on_start is not None:
+            on_start()
+        return extract_archive_bytes(data=raw, filename=filename, password=password)
+
+    arc_res, queue_wait_ms = await _run_queued(_work_archive, filename)
 
     if response_type == "file":
         return _ConvertOutcome(
             response_type="file",
-            elapsed_ms=split_res.elapsed_ms,
+            elapsed_ms=arc_res.elapsed_ms,
             queue_wait_ms=queue_wait_ms,
-            artifacts=split_res.artifacts,
+            artifacts=arc_res.artifacts,
             single_file_mode=False,
             headers={
-                "X-File-Type": split_res.file_type,
-                "X-Output-Format": split_res.output_format,
-                "X-Total-Pages": str(split_res.total_pages),
-                "X-Split-Count": str(len(split_res.artifacts) - 1),
-                "X-Elapsed-Ms": str(split_res.elapsed_ms),
+                "X-File-Type": arc_res.archive_type,
+                "X-Password-Used": str(arc_res.password_used).lower(),
+                "X-File-Count": str(arc_res.file_count),
+                "X-Total-Bytes": str(arc_res.total_bytes),
+                "X-Elapsed-Ms": str(arc_res.elapsed_ms),
                 "X-Queue-Wait-Ms": str(queue_wait_ms),
             },
         )
 
     assert uploader is not None
-    upload_payload = await _upload_to_s3(uploader, split_res.artifacts, s3_prefix, job_id)
+    upload_payload = await _upload_to_s3(uploader, arc_res.artifacts, s3_prefix, job_id)
     return _ConvertOutcome(
         response_type="json",
-        elapsed_ms=split_res.elapsed_ms,
+        elapsed_ms=arc_res.elapsed_ms,
         queue_wait_ms=queue_wait_ms,
         json_payload={
             "job_id": upload_payload["job_id"],
-            "filename": split_res.filename,
-            "file_type": split_res.file_type,
-            "output_format": split_res.output_format,
-            "total_pages": split_res.total_pages,
-            "selected_pages": split_res.selected_pages,
-            "pages_per_chunk": split_res.pages_per_chunk,
-            "split_count": len(split_res.artifacts) - 1,
-            "elapsed_ms": split_res.elapsed_ms,
+            "filename": arc_res.filename,
+            "file_type": arc_res.archive_type,
+            "password_used": arc_res.password_used,
+            "file_count": arc_res.file_count,
+            "total_bytes": arc_res.total_bytes,
+            "elapsed_ms": arc_res.elapsed_ms,
             "queue_wait_ms": queue_wait_ms,
             "s3": upload_payload["s3"],
             "files": upload_payload["files"],
@@ -388,6 +455,7 @@ def health() -> dict[str, Any]:
         "service": "rpa-parse-md",
         "concurrency": _limiter.stats().to_dict(),
         "s3_configured": _resolve_s3_uploader() is not None,
+        "password_key_configured": get_password_encryption_key() is not None,
         "jobs": _job_store.stats(),
     }
 
@@ -398,17 +466,21 @@ async def convert_document(
     task_type: TaskType = Query(
         "parse",
         alias="type",
-        description="Conversion type: parse (Markdown), bundle (Markdown + images/scan pages), split (multi-page split)",
+        description="Conversion type: parse (Markdown), bundle (Markdown + images/scan pages), split (multi-page split), archive (extract zip/7z)",
     ),
     response_type: Optional[ResponseType] = Query(
         None,
-        description="file = direct file or multipart/mixed; json = JSON payload (inline for parse, S3 metadata for bundle/split). Defaults to json for parse, file for bundle/split.",
+        description="file = direct file or multipart/mixed; json = JSON payload (inline for parse, S3 metadata for bundle/split/archive). Defaults to json for parse, file for bundle/split/archive.",
     ),
     mode: Literal["sync", "polling"] = Query(
         "sync",
         description="sync = wait and return result immediately; polling = return 202 with job_id and download via GET /download",
     ),
     # Flat common Form options
+    encrypted_password: Optional[str] = Form(
+        None,
+        description="Optional file/archive password encrypted with shared ENV PASSWORD_ENCRYPTION_KEY (AES-256-GCM or Fernet)",
+    ),
     sanitize: bool = Form(True),
     min_font_pt: float = Form(4.5),
     min_contrast_ratio: float = Form(1.25),
@@ -438,7 +510,16 @@ async def convert_document(
     if task_type == "split" and pages_per_chunk < 1:
         raise HTTPException(status_code=400, detail="pages_per_chunk must be >= 1")
 
-    needs_s3 = effective_response_type == "json" and (task_type in ("bundle", "split") or upload_s3)
+    plain_password: Optional[str] = None
+    if encrypted_password is not None and encrypted_password.strip():
+        try:
+            plain_password = decrypt_password(encrypted_password)
+        except PasswordConfigError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except PasswordDecryptError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    needs_s3 = effective_response_type == "json" and (task_type in ("bundle", "split", "archive") or upload_s3)
     uploader: Optional[S3ArtifactUploader] = None
     if needs_s3:
         uploader = _resolve_s3_uploader()
@@ -478,6 +559,7 @@ async def convert_document(
             output_format=output_format,
             s3_prefix=s3_prefix,
             uploader=uploader,
+            password=plain_password,
         )
         return _outcome_to_response(outcome)
 
@@ -510,6 +592,7 @@ async def convert_document(
                 output_format=output_format,
                 s3_prefix=s3_prefix,
                 uploader=uploader,
+                password=plain_password,
                 job_id=job.job_id,
                 on_start=lambda: store.mark_processing(job.job_id),
             )
@@ -553,7 +636,7 @@ async def download_result(
     ),
     file: Optional[str] = Query(
         None,
-        description="Optional artifact name (e.g. 'pages/page_001.pdf' or 'document.md') to download a single file",
+        description="Optional artifact name (e.g. 'pages/page_001.pdf', 'files/doc.pdf', or 'document.md') to download a single file",
     ),
 ) -> Response:
     store = _job_store
