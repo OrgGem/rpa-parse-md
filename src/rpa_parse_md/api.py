@@ -33,6 +33,7 @@ _parser = SafeDocumentParser()
 _limiter = ParseConcurrencyLimiter.from_env()
 _job_store = JobStore.from_env()
 _s3_uploader_override: Optional[S3ArtifactUploader] = None
+_s3_uploader_cached: Optional[tuple[S3Config, S3ArtifactUploader]] = None
 _background_tasks: set[asyncio.Task] = set()
 
 
@@ -46,8 +47,9 @@ def configure_limiter(limiter: ParseConcurrencyLimiter) -> None:
 
 def configure_s3_uploader(uploader: Optional[S3ArtifactUploader]) -> None:
     """Inject a custom S3ArtifactUploader (or None to revert to ENV-based S3Config)."""
-    global _s3_uploader_override
+    global _s3_uploader_override, _s3_uploader_cached
     _s3_uploader_override = uploader
+    _s3_uploader_cached = None
 
 
 def configure_job_store(store: JobStore) -> None:
@@ -57,10 +59,18 @@ def configure_job_store(store: JobStore) -> None:
 
 
 def _resolve_s3_uploader() -> Optional[S3ArtifactUploader]:
+    global _s3_uploader_cached
     if _s3_uploader_override is not None:
         return _s3_uploader_override
     cfg = S3Config.from_env()
-    return S3ArtifactUploader(cfg) if cfg is not None else None
+    if cfg is None:
+        _s3_uploader_cached = None
+        return None
+    if _s3_uploader_cached is not None and _s3_uploader_cached[0] == cfg:
+        return _s3_uploader_cached[1]
+    uploader = S3ArtifactUploader(cfg)
+    _s3_uploader_cached = (cfg, uploader)
+    return uploader
 
 
 @asynccontextmanager

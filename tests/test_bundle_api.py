@@ -177,3 +177,43 @@ def test_bundle_invalid_response_type_returns_422():
         files={"file": (p.name, p.read_bytes(), "application/octet-stream")},
     )
     assert r.status_code == 422
+
+
+def test_s3_config_iam_role_session_token_assume_role_and_client_cache(monkeypatch):
+    api.configure_s3_uploader(None)
+
+    # 1) IAM Role mode: S3_BUCKET set, keys blank -> keys stay None (boto3 uses default IAM chain)
+    monkeypatch.setenv("S3_BUCKET", "iam-bucket")
+    monkeypatch.setenv("S3_REGION", "ap-southeast-1")
+    monkeypatch.setenv("S3_ACCESS_KEY_ID", "")
+    monkeypatch.setenv("S3_SECRET_ACCESS_KEY", "")
+    monkeypatch.setenv("S3_SESSION_TOKEN", "")
+    monkeypatch.delenv("AWS_ACCESS_KEY_ID", raising=False)
+    monkeypatch.delenv("AWS_SECRET_ACCESS_KEY", raising=False)
+    monkeypatch.delenv("AWS_SESSION_TOKEN", raising=False)
+    monkeypatch.setenv("S3_ROLE_ARN", "arn:aws:iam::123456789012:role/rpa-s3-writer")
+    monkeypatch.setenv("S3_ROLE_EXTERNAL_ID", "ext-123")
+    monkeypatch.setenv("S3_ADDRESSING_STYLE", "path")
+
+    cfg = S3Config.from_env()
+    assert cfg is not None
+    assert cfg.bucket == "iam-bucket"
+    assert cfg.region == "ap-southeast-1"
+    assert cfg.access_key_id is None
+    assert cfg.secret_access_key is None
+    assert cfg.session_token is None
+    assert cfg.role_arn == "arn:aws:iam::123456789012:role/rpa-s3-writer"
+    assert cfg.role_external_id == "ext-123"
+    assert cfg.addressing_style == "path"
+
+    # 2) Uploader instance is cached across calls while ENV config is unchanged
+    u1 = api._resolve_s3_uploader()
+    u2 = api._resolve_s3_uploader()
+    assert u1 is not None and u1 is u2
+
+    # 3) Changing ENV automatically invalidates cache & picks up session token
+    monkeypatch.setenv("S3_SESSION_TOKEN", "sts-tok-xyz")
+    u3 = api._resolve_s3_uploader()
+    assert u3 is not None and u3 is not u1
+    assert u3.config.session_token == "sts-tok-xyz"
+    api.configure_s3_uploader(None)

@@ -58,9 +58,13 @@ Server listens on `http://127.0.0.1:8090` (OpenAPI Swagger UI at `/docs`).
 | `JOB_CLEANUP_INTERVAL_SECONDS` | `min(60, TTL)` | Background cleanup scheduler interval (if set while `JOB_TTL_SECONDS` is blank, sets both retention and sweep schedule). |
 | `JOB_STORAGE_DIR` | `<temp>/rpa-parse-md-jobs` | Directory on disk storing temporary polling download files. |
 | `S3_BUCKET` | *(empty)* | Required for `response_type=json` on `bundle`/`split`/`archive` (or `parse` with `upload_s3=true`). |
-| `S3_ENDPOINT_URL` | *(empty)* | Optional custom endpoint for MinIO / S3-compatible storage (e.g. `http://minio:9000`). |
-| `S3_REGION` | `us-east-1` | S3 region. |
-| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | *(empty)* | S3 credentials (falls back to `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / IAM role). |
+| `S3_ENDPOINT_URL` | *(empty)* | Optional custom endpoint for MinIO / S3-compatible storage (e.g. `http://minio:9000`); leave empty for AWS S3. |
+| `S3_REGION` | `us-east-1` | S3 region (falls back to `AWS_REGION`). |
+| `S3_ADDRESSING_STYLE` | `auto` | S3 addressing style (`auto` \| `path` \| `virtual`; set `path` for MinIO). |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | *(empty)* | Optional static credentials (falls back to `AWS_*`). Leave empty on AWS EC2/ECS/EKS to use **IAM Role** automatically. |
+| `S3_SESSION_TOKEN` | *(empty)* | Optional STS session token for temporary static keys (falls back to `AWS_SESSION_TOKEN`). |
+| `S3_ROLE_ARN` / `S3_ROLE_EXTERNAL_ID` | *(empty)* | Optional IAM Role ARN (+ ExternalId) for auto-refreshing cross-account STS `AssumeRole`. |
+| `S3_ROLE_SESSION_NAME` | `rpa-parse-md` | Session name used with `S3_ROLE_ARN`. |
 | `S3_PREFIX` | `rpa-parse-md` | Default key prefix for uploaded artifacts. |
 | `S3_PUBLIC_BASE_URL` | *(empty)* | Optional public CDN/gateway base URL; when unset, presigned GET URLs are generated. |
 | `S3_PRESIGN_EXPIRES_SECONDS` | `3600` | Presigned URL expiry in seconds (`0` to omit `url`). |

@@ -1,11 +1,16 @@
 services:
   rpa-parse-md:
+    # Image name & tag (override via .env when deploying from a private registry)
     image: ${IMAGE_NAME:-rpa-parse-md}:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
     container_name: rpa-parse-md
     restart: unless-stopped
+
+    # Host network binding:
+    # - HOST_BIND: bind address on host (default 127.0.0.1 behind reverse proxy; set 0.0.0.0 to expose directly)
+    # - HOST_PORT: host port mapped to container port 8090
     ports:
       - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-8090}:8090"
 
@@ -16,36 +21,75 @@ services:
     cap_drop:
       - ALL
     pids_limit: 256
+    # In-memory writable /tmp for polling job files (JOB_STORAGE_DIR); TMPFS_SIZE caps max disk/RAM temp usage
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=${TMPFS_SIZE:-512m},uid=10001,gid=10001,mode=1700
 
-    # Resource caps
+    # Resource caps — scale up alongside MAX_CONCURRENT_PARSES (~400-500MB RAM per parallel slot)
+    # - MEM_LIMIT: container memory limit (default 2g)
+    # - CPU_LIMIT: max CPU cores allocated to container (default 2.0)
     mem_limit: ${MEM_LIMIT:-2g}
     cpus: ${CPU_LIMIT:-2.0}
 
     environment:
+      # ---- Server ----
+      # Bind address inside the container
       - HOST=0.0.0.0
+      # HTTP listening port inside the container
       - PORT=8090
+
+      # ---- Concurrency & FIFO Queue ----
+      # Max parallel CPU conversion jobs across sync & polling (excess requests wait in FIFO queue)
       - MAX_CONCURRENT_PARSES=${MAX_CONCURRENT_PARSES:-2}
+      # Max waiting requests in queue (0 = unlimited; > 0 returns HTTP 429 when full)
       - MAX_QUEUE_SIZE=${MAX_QUEUE_SIZE:-0}
+      # Max seconds a request may wait in queue (0 = wait indefinitely; > 0 returns HTTP 503 on timeout)
       - QUEUE_WAIT_TIMEOUT_SECONDS=${QUEUE_WAIT_TIMEOUT_SECONDS:-0}
-      # Shared secret key for optional encrypted_password Form field
+
+      # ---- Shared Password Decryption ----
+      # Shared secret key between caller & this service to decrypt optional `encrypted_password` Form field
+      # Accepts 64-char hex (32 raw bytes) or any passphrase (SHA-256 derived); leave empty to disable
       - PASSWORD_ENCRYPTION_KEY=${PASSWORD_ENCRYPTION_KEY:-}
-      # Archive extraction safety limits (type=archive)
+
+      # ---- Archive Extraction Safety Limits (POST /convert?type=archive for .zip / .7z) ----
+      # Max number of files allowed inside a single archive
       - ARCHIVE_MAX_FILES=${ARCHIVE_MAX_FILES:-500}
+      # Max total uncompressed bytes allowed per archive (default 200 MB, Zip Bomb protection)
       - ARCHIVE_MAX_TOTAL_BYTES=${ARCHIVE_MAX_TOTAL_BYTES:-209715200}
-      # Polling download storage & scheduled cleanup (blank = default 1h / 3600s)
+
+      # ---- Polling Download Storage & Scheduled Cleanup (GET /download) ----
+      # Retention time for completed polling job files before scheduled deletion (blank = 1h / 3600s; accepts '3600', '1h', '30m')
       - JOB_TTL_SECONDS=${JOB_TTL_SECONDS:-}
+      # Cleanup scheduler sweep interval (blank = min(60s, TTL); if set while JOB_TTL_SECONDS is blank, sets both TTL & sweep interval)
       - JOB_CLEANUP_INTERVAL_SECONDS=${JOB_CLEANUP_INTERVAL_SECONDS:-}
+      # Writable directory storing polling job artifacts (mounted on tmpfs above)
       - JOB_STORAGE_DIR=/tmp/rpa-parse-md-jobs
-      # Optional S3 / MinIO config for response_type=json (bundle/split/archive or parse+upload_s3=true)
+
+      # ---- S3 / MinIO / R2 Storage (optional — required only for response_type=json on bundle/split/archive or parse+upload_s3=true) ----
+      # Target bucket name (leave empty to disable S3 JSON mode)
       - S3_BUCKET=${S3_BUCKET:-}
-      - S3_ENDPOINT_URL=${S3_ENDPOINT_URL:-}
+      # AWS region (falls back to AWS_REGION; default us-east-1)
       - S3_REGION=${S3_REGION:-us-east-1}
+      # Custom S3-compatible endpoint (e.g. http://minio:9000 for MinIO/R2; leave empty for AWS S3)
+      - S3_ENDPOINT_URL=${S3_ENDPOINT_URL:-}
+      # Addressing style: auto | path | virtual (set 'path' for self-hosted MinIO without subdomain DNS)
+      - S3_ADDRESSING_STYLE=${S3_ADDRESSING_STYLE:-auto}
+      # Static/temporary access keys — LEAVE EMPTY on AWS EC2/ECS/EKS to authenticate automatically via IAM Role (IMDS/IRSA/Task Role)
       - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID:-}
       - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY:-}
+      # Optional STS session token when supplying temporary static credentials (falls back to AWS_SESSION_TOKEN)
+      - S3_SESSION_TOKEN=${S3_SESSION_TOKEN:-}
+      # Optional cross-account IAM Role ARN to assume via STS AssumeRole with automatic token refresh
+      - S3_ROLE_ARN=${S3_ROLE_ARN:-}
+      # Optional ExternalId required by the target IAM Role trust policy (used with S3_ROLE_ARN)
+      - S3_ROLE_EXTERNAL_ID=${S3_ROLE_EXTERNAL_ID:-}
+      # Session name reported in CloudTrail when assuming S3_ROLE_ARN (default rpa-parse-md)
+      - S3_ROLE_SESSION_NAME=${S3_ROLE_SESSION_NAME:-rpa-parse-md}
+      # Default object key prefix inside the bucket (overridable per request via Form `s3_prefix`)
       - S3_PREFIX=${S3_PREFIX:-rpa-parse-md}
+      # Optional public CDN/gateway base URL (when empty, presigned GET URLs are generated instead)
       - S3_PUBLIC_BASE_URL=${S3_PUBLIC_BASE_URL:-}
+      # Presigned GET URL expiry in seconds (default 3600; set 0 to omit `url` from JSON response)
       - S3_PRESIGN_EXPIRES_SECONDS=${S3_PRESIGN_EXPIRES_SECONDS:-3600}
 
     healthcheck:
