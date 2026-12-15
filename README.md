@@ -61,6 +61,9 @@ Server listens on `http://127.0.0.1:8090` (OpenAPI Swagger UI at `/docs`).
 - `POST /v1/parse/bundle?response_type=file|json` — Multi-artifact parse endpoint producing `document.md`, `report.json`, extracted embedded images (`images/*`), and rendered PDF fallback scan pages (`scan_pages/*`):
   - `response_type=file` (default): returns **RFC 2046 `multipart/mixed`** with each artifact as a separate binary/text part.
   - `response_type=json`: uploads all output artifacts to S3/MinIO and returns JSON metadata (`job_id`, `report`, `s3`, `files: [{ name, content_type, size_bytes, bucket, key, s3_uri, etag, url }]`).
+- `POST /v1/split?response_type=file|json` — Simple 1-file → N-pages splitter (supports `PDF` → `pdf`/`png`/`md`, `PPTX` → `pptx`/`md`, `XLSX` → `xlsx`/`md`, and `DOCX`/`DOC`/`PPT`/`XLS` → `md`):
+  - Form fields: `pages` (default empty / `"all"` = split all pages; supports `"1,3,5"`, `"2-4"`, `"-3"`, `"4-"`), `pages_per_chunk` (`1`), `output_format` (`auto` | `pdf` | `png` | `md` | `pptx` | `xlsx`), `dpi` (`150`), `sanitize` (`true`), `s3_prefix`.
+  - Returns `multipart/mixed` when `response_type=file` or uploads all split pages to S3 and returns metadata JSON when `response_type=json`.
 
 ## Test Suite (35 Rich Fixtures: 7 Formats × 5 Injections)
 

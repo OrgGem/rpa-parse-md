@@ -16,6 +16,7 @@ from .multipart_response import build_multipart_mixed_response
 from .parser import ParseResult, SafeDocumentParser
 from .s3_uploader import S3ArtifactUploader, S3Config
 from .sanitizers.common import ParseOptions
+from .splitter import SplitResult, split_document_bytes
 
 _parser = SafeDocumentParser()
 _limiter = ParseConcurrencyLimiter.from_env()
@@ -80,6 +81,8 @@ async def _run_queued(fn, filename: str):
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     except QueueTimeoutError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Failed to parse {filename}: {exc}") from exc
 
@@ -269,6 +272,108 @@ async def parse_document_bundle(
             "elapsed_ms": res.elapsed_ms,
             "queue_wait_ms": queue_wait_ms,
             "report": res.report.to_dict(),
+            "s3": upload_payload["s3"],
+            "files": upload_payload["files"],
+        }
+    )
+
+
+@app.post("/v1/split")
+async def split_document(
+    file: UploadFile = File(...),
+    response_type: Literal["file", "json"] = Query(
+        "file",
+        description="file = return multipart/mixed with each split page; json = upload split pages to S3 and return metadata",
+    ),
+    pages: Optional[str] = Form(
+        None,
+        description="1-based page list/ranges (e.g. '1,3,5', '2-4', '-3', '4-'); omit or 'all' to split all pages",
+    ),
+    pages_per_chunk: int = Form(1, description="Number of pages per split output file (default 1)"),
+    output_format: Literal["auto", "pdf", "png", "md", "pptx", "xlsx"] = Form("auto"),
+    dpi: int = Form(150),
+    sanitize: bool = Form(True),
+    s3_prefix: Optional[str] = Form(None),
+    min_font_pt: float = Form(4.5),
+    min_contrast_ratio: float = Form(1.25),
+    pdf_pixel_check: bool = Form(True),
+    pdf_strict_fallback: bool = Form(False),
+    strip_unicode: bool = Form(True),
+) -> Response:
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Missing filename")
+
+    uploader: Optional[S3ArtifactUploader] = None
+    if response_type == "json":
+        uploader = _resolve_s3_uploader()
+        if uploader is None:
+            raise HTTPException(
+                status_code=503,
+                detail="S3 is not configured. Set S3_BUCKET (and S3_ENDPOINT_URL / credentials) to use response_type=json.",
+            )
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Empty file")
+
+    opts = _build_options(
+        min_font_pt=min_font_pt,
+        min_contrast_ratio=min_contrast_ratio,
+        pdf_pixel_check=pdf_pixel_check,
+        pdf_strict_fallback=pdf_strict_fallback,
+        strip_unicode=strip_unicode,
+    )
+
+    split_res, queue_wait_ms = await _run_queued(
+        lambda: split_document_bytes(
+            data=raw,
+            filename=file.filename,
+            pages=pages,
+            pages_per_chunk=pages_per_chunk,
+            output_format=output_format,
+            dpi=dpi,
+            sanitize=sanitize,
+            options=opts,
+            parser=_parser,
+        ),
+        file.filename,
+    )
+
+    if response_type == "file":
+        return build_multipart_mixed_response(
+            split_res.artifacts,
+            extra_headers={
+                "X-File-Type": split_res.file_type,
+                "X-Output-Format": split_res.output_format,
+                "X-Total-Pages": str(split_res.total_pages),
+                "X-Split-Count": str(len(split_res.artifacts) - 1),
+                "X-Elapsed-Ms": str(split_res.elapsed_ms),
+                "X-Queue-Wait-Ms": str(queue_wait_ms),
+            },
+        )
+
+    assert uploader is not None
+    try:
+        upload_payload = await asyncio.to_thread(
+            uploader.upload_artifacts,
+            split_res.artifacts,
+            prefix_override=s3_prefix,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"S3 upload failed: {exc}") from exc
+
+    return JSONResponse(
+        content={
+            "job_id": upload_payload["job_id"],
+            "filename": split_res.filename,
+            "file_type": split_res.file_type,
+            "output_format": split_res.output_format,
+            "total_pages": split_res.total_pages,
+            "selected_pages": split_res.selected_pages,
+            "pages_per_chunk": split_res.pages_per_chunk,
+            "split_count": len(split_res.artifacts) - 1,
+            "elapsed_ms": split_res.elapsed_ms,
+            "queue_wait_ms": queue_wait_ms,
             "s3": upload_payload["s3"],
             "files": upload_payload["files"],
         }
