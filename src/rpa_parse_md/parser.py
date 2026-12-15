@@ -83,32 +83,33 @@ class SafeDocumentParser:
         result = self._get_markitdown().convert_stream(io.BytesIO(clean_bytes), stream_info=stream_info)
         return result.text_content or ""
 
-    def parse_bytes(
+    def parse_bytes_with_sanitized(
         self,
         data: bytes,
         filename: str,
         options: Optional[ParseOptions] = None,
-    ) -> ParseResult:
+    ) -> tuple[ParseResult, bytes]:
         opts = options or ParseOptions()
         report = SanitizeReport()
         t0 = time.perf_counter()
 
         ext = Path(filename).suffix.lower()
         file_type = ext.lstrip(".") or "unknown"
+        sanitized_bytes = data
 
         if ext == ".docx":
-            clean_bytes = sanitize_docx(data, opts, report)
-            markdown = self._convert_with_markitdown(clean_bytes, ext, filename)
+            sanitized_bytes = sanitize_docx(data, opts, report)
+            markdown = self._convert_with_markitdown(sanitized_bytes, ext, filename)
         elif ext == ".doc":
             markdown = extract_safe_doc_markdown(data, opts, report)
         elif ext == ".xlsx":
-            clean_bytes = sanitize_xlsx(data, opts, report)
-            markdown = self._convert_with_markitdown(clean_bytes, ext, filename)
+            sanitized_bytes = sanitize_xlsx(data, opts, report)
+            markdown = self._convert_with_markitdown(sanitized_bytes, ext, filename)
         elif ext == ".xls":
             markdown = extract_safe_xls_markdown(data, opts, report)
         elif ext == ".pptx":
-            clean_bytes = sanitize_pptx(data, opts, report)
-            markdown = self._convert_with_markitdown(clean_bytes, ext, filename)
+            sanitized_bytes = sanitize_pptx(data, opts, report)
+            markdown = self._convert_with_markitdown(sanitized_bytes, ext, filename)
         elif ext == ".ppt":
             markdown = extract_safe_ppt_markdown(data, opts, report)
         elif ext == ".pdf":
@@ -123,13 +124,23 @@ class SafeDocumentParser:
             report.stripped_unicode_chars += stripped
 
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        return ParseResult(
+        res = ParseResult(
             filename=os.path.basename(filename),
             file_type=file_type,
             markdown=markdown.strip(),
             elapsed_ms=elapsed_ms,
             report=report,
         )
+        return res, sanitized_bytes
+
+    def parse_bytes(
+        self,
+        data: bytes,
+        filename: str,
+        options: Optional[ParseOptions] = None,
+    ) -> ParseResult:
+        res, _ = self.parse_bytes_with_sanitized(data, filename, options=options)
+        return res
 
     def parse_file(self, path: str | Path, options: Optional[ParseOptions] = None) -> ParseResult:
         p = Path(path)
